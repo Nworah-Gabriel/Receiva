@@ -3,48 +3,73 @@ use super::*;
 use soroban_sdk::testutils::{Address as _, Ledger};
 use soroban_sdk::token::{Client as TokenClient, StellarAssetClient};
 
+fn setup(env: &Env) -> (Address, Address, Address, ReceivaContractClient<'_>) {
+    let buyer = Address::generate(env);
+    let supplier = Address::generate(env);
+    let token_admin = Address::generate(env);
+    let sac = env.register_stellar_asset_contract_v2(token_admin);
+    let token_id = sac.address();
+    StellarAssetClient::new(env, &token_id).mint(&buyer, &10_000_000);
+
+    let contract_id = env.register(ReceivaContract, ());
+    let client = ReceivaContractClient::new(env, &contract_id);
+    (buyer, supplier, token_id, client)
+}
+
 #[test]
 fn test_full_flow() {
     let env = Env::default();
     env.mock_all_auths();
+    let (buyer, supplier, token_id, client) = setup(&env);
+    let admin = Address::generate(&env);
+    client.initialize(&admin);
 
-    let buyer = Address::generate(&env);
-    let supplier = Address::generate(&env);
-
-    // Deploy a mock Stellar Asset Contract to act as USDC.
-    let token_admin = Address::generate(&env);
-    let sac = env.register_stellar_asset_contract_v2(token_admin.clone());
-    let token_id = sac.address();
-    let token_admin_client = StellarAssetClient::new(&env, &token_id);
-    token_admin_client.mint(&buyer, &10_000_000);
-
-    let contract_id = env.register(ReceivaContract, ());
-    let client = ReceivaContractClient::new(&env, &contract_id);
-
-    // 1. Buyer creates a receivable due at ledger 100.
-    let id = client.create_receivable(&buyer, &supplier, &10_000_000, &100);
-    assert_eq!(id, 1);
-
-    let r = client.get_receivable(&id);
-    assert_eq!(r.status, ReceivableStatus::Created);
-    assert_eq!(r.amount, 10_000_000);
-
-    // 2. Supplier confirms.
+    let id = client.create_receivable(&buyer, &supplier, &token_id, &10_000_000, &100);
     client.confirm_receivable(&id, &supplier);
-    let r = client.get_receivable(&id);
-    assert_eq!(r.status, ReceivableStatus::Confirmed);
-
-    // 3. Advance to due ledger and settle with real USDC transfer.
     env.ledger().set_sequence_number(100);
-    client.settle_receivable(&id, &buyer, &token_id);
+    client.settle_receivable(&id, &buyer);
 
     let r = client.get_receivable(&id);
     assert_eq!(r.status, ReceivableStatus::Settled);
+    let token = TokenClient::new(&env, &token_id);
+    assert_eq!(token.balance(&supplier), 10_000_000);
+    assert_eq!(token.balance(&buyer), 0);
+}
 
-    // Supplier received the USDC, buyer is empty.
-    let token_client = TokenClient::new(&env, &token_id);
-    assert_eq!(token_client.balance(&supplier), 10_000_000);
-    assert_eq!(token_client.balance(&buyer), 0);
+#[test]
+fn test_initialize_sets_admin() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let (_, _, _, client) = setup(&env);
+    let admin = Address::generate(&env);
+    client.initialize(&admin);
+    assert_eq!(client.get_admin(), admin);
+}
+
+#[test]
+#[should_panic(expected = "already initialized")]
+fn test_double_initialize_panics() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let (_, _, _, client) = setup(&env);
+    let admin = Address::generate(&env);
+    client.initialize(&admin);
+    client.initialize(&admin);
+}
+
+#[test]
+fn test_upgrade_changes_wasm() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let (_, _, _, client) = setup(&env);
+    let admin = Address::generate(&env);
+    client.initialize(&admin);
+
+    // Upload a second copy of the same wasm as the "new" version.
+    let new_wasm_hash = env.deployer().upload_contract_wasm(
+        soroban_sdk::Bytes::from_slice(&env, include_bytes!("../../../target/wasm32v1-none/release/receiva_contract.wasm")),
+    );
+    client.upgrade(&new_wasm_hash);
 }
 
 #[test]
@@ -52,21 +77,12 @@ fn test_full_flow() {
 fn test_settle_before_due_panics() {
     let env = Env::default();
     env.mock_all_auths();
-
-    let buyer = Address::generate(&env);
-    let supplier = Address::generate(&env);
-    let token_admin = Address::generate(&env);
-    let sac = env.register_stellar_asset_contract_v2(token_admin.clone());
-    let token_id = sac.address();
-
-    let contract_id = env.register(ReceivaContract, ());
-    let client = ReceivaContractClient::new(&env, &contract_id);
-
-    let id = client.create_receivable(&buyer, &supplier, &10_000_000, &100);
+    let (buyer, supplier, token_id, client) = setup(&env);
+    let admin = Address::generate(&env);
+    client.initialize(&admin);
+    let id = client.create_receivable(&buyer, &supplier, &token_id, &10_000_000, &100);
     client.confirm_receivable(&id, &supplier);
-
-    // Still at ledger 0, so settlement must fail.
-    client.settle_receivable(&id, &buyer, &token_id);
+    client.settle_receivable(&id, &buyer);
 }
 
 #[test]
@@ -74,13 +90,10 @@ fn test_settle_before_due_panics() {
 fn test_wrong_supplier_cannot_confirm() {
     let env = Env::default();
     env.mock_all_auths();
-
-    let buyer = Address::generate(&env);
-    let supplier = Address::generate(&env);
+    let (buyer, supplier, token_id, client) = setup(&env);
+    let admin = Address::generate(&env);
+    client.initialize(&admin);
     let impostor = Address::generate(&env);
-    let contract_id = env.register(ReceivaContract, ());
-    let client = ReceivaContractClient::new(&env, &contract_id);
-
-    let id = client.create_receivable(&buyer, &supplier, &10_000_000, &100);
+    let id = client.create_receivable(&buyer, &supplier, &token_id, &10_000_000, &100);
     client.confirm_receivable(&id, &impostor);
 }

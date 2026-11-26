@@ -20,17 +20,17 @@ SMEs in Nigeria and Ghana face delayed payments from large buyers, causing cash 
 
 ## Testnet Deployment
 
-- **Contract ID:** `CDAP2FQQCRPHV7TC322KLNNPEMDAXPPWG5RFC4PI3A5GJARNUF4437AR`
+- **Contract ID:** `CDX3LALF2BFCIVJN5ZVXMOA74GKC26EZEQ4YK6425RRDHDDLHKR3AL2P`
 - **Network:** Testnet
-- **Stellar Lab:** https://lab.stellar.org/r/testnet/contract/CDAP2FQQCRPHV7TC322KLNNPEMDAXPPWG5RFC4PI3A5GJARNUF4437AR
-- **Deploy tx:** https://stellar.expert/explorer/testnet/tx/954f651544f5f757bf363c00d13e09ae44da9a923ff693952d8ae34a811e3745
+- **Stellar Lab:** https://lab.stellar.org/r/testnet/contract/CDX3LALF2BFCIVJN5ZVXMOA74GKC26EZEQ4YK6425RRDHDDLHKR3AL2P
+- **Deploy tx:** https://stellar.expert/explorer/testnet/tx/ae02e94bee0e12c329ffe25d632f5eb2aa16a6caf7c26fb0106154840643d66d
 
 ## End-to-End Invocation (Testnet)
 
 ```bash
 # 1. Create a receivable (buyer -> supplier, 10 USDC, due at ledger 100)
 stellar contract invoke \
-  --id CDAP2FQQCRPHV7TC322KLNNPEMDAXPPWG5RFC4PI3A5GJARNUF4437AR \
+  --id CDX3LALF2BFCIVJN5ZVXMOA74GKC26EZEQ4YK6425RRDHDDLHKR3AL2P \
   --source receiva-deployer \
   --network testnet \
   -- create_receivable \
@@ -41,7 +41,7 @@ stellar contract invoke \
 
 # 2. Supplier confirms
 stellar contract invoke \
-  --id CDAP2FQQCRPHV7TC322KLNNPEMDAXPPWG5RFC4PI3A5GJARNUF4437AR \
+  --id CDX3LALF2BFCIVJN5ZVXMOA74GKC26EZEQ4YK6425RRDHDDLHKR3AL2P \
   --source receiva-deployer \
   --network testnet \
   -- confirm_receivable \
@@ -50,7 +50,7 @@ stellar contract invoke \
 
 # 3. Read the receivable
 stellar contract invoke \
-  --id CDAP2FQQCRPHV7TC322KLNNPEMDAXPPWG5RFC4PI3A5GJARNUF4437AR \
+  --id CDX3LALF2BFCIVJN5ZVXMOA74GKC26EZEQ4YK6425RRDHDDLHKR3AL2P \
   --source receiva-deployer \
   --network testnet \
   -- get_receivable \
@@ -58,7 +58,7 @@ stellar contract invoke \
 
 # 4. Settle at maturity (transfers USDC buyer -> supplier)
 stellar contract invoke \
-  --id CDAP2FQQCRPHV7TC322KLNNPEMDAXPPWG5RFC4PI3A5GJARNUF4437AR \
+  --id CDX3LALF2BFCIVJN5ZVXMOA74GKC26EZEQ4YK6425RRDHDDLHKR3AL2P \
   --source receiva-deployer \
   --network testnet \
   -- settle_receivable \
